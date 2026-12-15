@@ -1,4 +1,4 @@
-import { processGeminiRequest } from './_geminiHandler.js';
+import { processGeminiRequest, streamGeminiResponse } from './_geminiHandler.js';
 
 function applyCorsHeaders(res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -18,6 +18,11 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const result = await processGeminiRequest(req.body || {});
+  const body = req.body || {};
+  if (body.stream === true) {
+    return await streamGeminiResponse(body, res);
+  }
+
+  const result = await processGeminiRequest(body);
   return res.status(result.status).json(result.payload);
 }

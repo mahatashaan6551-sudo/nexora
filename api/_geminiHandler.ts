@@ -37,19 +37,35 @@ export interface GeminiRequestBody {
   systemInstruction?: string;
   responseMimeType?: string;
   studyMode?: string;
+  stream?: boolean;
+  speedMode?: 'fast' | 'balanced';
   personalization?: GeminiPersonalizationInput;
   attachments?: GeminiAttachmentInput[];
 }
 
-export async function processGeminiRequest(body: GeminiRequestBody): Promise<{
-  status: number;
-  payload: { text?: string; error?: string };
-}> {
+function getAiClient(): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function buildValidatedInputs(body: GeminiRequestBody): {
+  error?: { status: number; message: string };
+  sysPrompt?: string;
+  input?: any;
+  thinkingLevel?: 'minimal' | 'low';
+  isJson?: boolean;
+} {
   if (!process.env.GEMINI_API_KEY) {
     return {
-      status: 500,
-      payload: {
-        error:
+      error: {
+        status: 500,
+        message:
           'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets (or Vercel Environment Variables).',
       },
     };
@@ -60,77 +76,85 @@ export async function processGeminiRequest(body: GeminiRequestBody): Promise<{
 
   if (!prompt && attachments.length === 0) {
     return {
-      status: 400,
-      payload: { error: 'A prompt or at least one image/document attachment is required.' },
+      error: {
+        status: 400,
+        message: 'A prompt or at least one image/document attachment is required.',
+      },
     };
   }
 
   if (prompt.length > 25000) {
     return {
-      status: 400,
-      payload: { error: 'Prompt is too long. Please keep requests under 25,000 characters.' },
+      error: {
+        status: 400,
+        message: 'Prompt is too long. Please keep requests under 25,000 characters.',
+      },
     };
   }
 
   if (attachments.length > MAX_ATTACHMENTS) {
     return {
-      status: 400,
-      payload: { error: `You can attach up to ${MAX_ATTACHMENTS} files per message.` },
+      error: {
+        status: 400,
+        message: `You can attach up to ${MAX_ATTACHMENTS} files per message.`,
+      },
     };
   }
 
-  const validatedAttachmentParts: any[] = [];
+  const attachmentBlocks: any[] = [];
   for (const att of attachments) {
     if (!att || typeof att.mimeType !== 'string' || typeof att.data !== 'string') {
-      return { status: 400, payload: { error: 'Invalid attachment payload.' } };
+      return { error: { status: 400, message: 'Invalid attachment payload.' } };
     }
     const normalizedMime = att.mimeType === 'image/jpg' ? 'image/jpeg' : att.mimeType.toLowerCase();
     if (!ALLOWED_ATTACHMENT_MIMES.has(normalizedMime)) {
       return {
-        status: 400,
-        payload: {
-          error: `Unsupported file type "${att.mimeType}". Supported formats: PNG, JPG, WEBP, GIF, PDF, TXT.`,
+        error: {
+          status: 400,
+          message: `Unsupported file type "${att.mimeType}". Supported formats: PNG, JPG, WEBP, GIF, PDF, TXT.`,
         },
       };
     }
     const cleanBase64 = att.data.replace(/^data:[^;]+;base64,/, '').trim();
     if (!cleanBase64) {
-      return {
-        status: 400,
-        payload: { error: 'Attachment payload is empty.' },
-      };
+      return { error: { status: 400, message: 'Attachment payload is empty.' } };
     }
     if (cleanBase64.length > MAX_BASE64_LENGTH) {
-      return {
-        status: 413,
-        payload: { error: 'Attachment exceeds the 5MB upload limit.' },
-      };
+      return { error: { status: 413, message: 'Attachment exceeds the 5MB upload limit.' } };
     }
-    validatedAttachmentParts.push({
-      inlineData: {
-        mimeType: normalizedMime,
+
+    if (normalizedMime.startsWith('image/')) {
+      attachmentBlocks.push({
+        type: 'image',
+        mime_type: normalizedMime,
         data: cleanBase64,
-      },
-    });
+      });
+    } else {
+      attachmentBlocks.push({
+        type: 'document',
+        mime_type: normalizedMime,
+        data: cleanBase64,
+      });
+    }
   }
 
   let sysPrompt =
     typeof body.systemInstruction === 'string' && body.systemInstruction.trim()
       ? body.systemInstruction.trim().slice(0, 4000)
-      : `You are NEXORA Tutor, a friendly, patient, and knowledgeable educational assistant. Explain concepts in clear language, provide educational examples, and encourage curiosity and independent thinking. Support subjects including Mathematics, Physics, Chemistry, Biology, Computer Science, and General Knowledge.`;
+      : `You are NEXORA Tutor, a clear, accurate, and supportive educational assistant. Verify facts, formulas, and logic carefully before answering, structure explanations cleanly, and be honest if something is uncertain or unreadable.`;
 
   if (body.depth === 'Simple') {
-    sysPrompt += ` Provide a simple, clear explanation with everyday analogies for beginners.`;
+    sysPrompt += ` Give a crisp, beginner-friendly explanation with a relatable example and avoid unnecessary filler.`;
   } else if (body.depth === 'Detailed') {
-    sysPrompt += ` Provide a detailed, rigorous educational explanation with step-by-step reasoning and technical examples.`;
+    sysPrompt += ` Provide a thorough, accurate, step-by-step explanation with verified formulas or examples.`;
   }
 
   if (typeof body.subject === 'string' && body.subject.trim() && body.subject !== 'General') {
-    sysPrompt += ` Current subject focus: ${body.subject.trim().slice(0, 80)}.`;
+    sysPrompt += ` Subject focus: ${body.subject.trim().slice(0, 80)}.`;
   }
 
   if (typeof body.studyMode === 'string' && body.studyMode.trim()) {
-    sysPrompt += ` Visual study assistant mode: ${body.studyMode.trim().slice(0, 80)}. If an image or document is unclear or unreadable, clearly state what cannot be read instead of guessing.`;
+    sysPrompt += ` Visual study mode: ${body.studyMode.trim().slice(0, 80)}. If handwriting or diagram details are blurry or illegible, state that clearly instead of guessing.`;
   }
 
   if (body.personalization && body.personalization.enabled !== false) {
@@ -138,80 +162,97 @@ export async function processGeminiRequest(body: GeminiRequestBody): Promise<{
     const styleMap: Record<string, string> = {
       simple: 'Keep explanations approachable and jargon-free.',
       detailed: 'Give thorough, structured, in-depth explanations.',
-      'step-by-step': 'Break complex concepts into numbered step-by-step explanations.',
+      'step-by-step': 'Break concepts into numbered step-by-step explanations.',
       'examples-first': 'Lead with concrete relatable examples before formal definitions.',
-      visual: 'Use spatial analogies, ASCII/structured diagrams, and mental imagery.',
-      practice: 'Include a short practice check or exercise at the end to reinforce mastery.',
+      visual: 'Use spatial analogies, structured diagrams, and mental imagery.',
+      practice: 'Include one short practice check at the end to reinforce mastery.',
     };
     if (p.learningStyle && styleMap[p.learningStyle]) {
-      sysPrompt += ` Teaching style preference: ${styleMap[p.learningStyle]}`;
+      sysPrompt += ` Teaching style: ${styleMap[p.learningStyle]}`;
     }
     if (p.difficultyLevel) {
-      sysPrompt += ` Target difficulty level: ${String(p.difficultyLevel).slice(0, 30)}.`;
+      sysPrompt += ` Target level: ${String(p.difficultyLevel).slice(0, 30)}.`;
     }
     if (Array.isArray(p.interests) && p.interests.length > 0) {
       const safeInterests = p.interests.slice(0, 6).map((x) => String(x).slice(0, 40)).join(', ');
-      sysPrompt += ` Learner interests (use relevant analogies when helpful): ${safeInterests}.`;
+      sysPrompt += ` Learner interests (for helpful analogies): ${safeInterests}.`;
     }
     if (Array.isArray(p.learningGoals) && p.learningGoals.length > 0) {
       const safeGoals = p.learningGoals.slice(0, 4).map((x) => String(x).slice(0, 60)).join('; ');
-      sysPrompt += ` Current learning goals: ${safeGoals}.`;
+      sysPrompt += ` Learning goals: ${safeGoals}.`;
     }
   }
 
   if (typeof body.language === 'string' && body.language.trim() && body.language !== 'English') {
-    sysPrompt += ` You must respond in ${body.language.trim().slice(0, 40)}.`;
+    sysPrompt += ` Respond in ${body.language.trim().slice(0, 40)}.`;
   }
 
-  const currentParts: any[] = [...validatedAttachmentParts];
+  const currentContent: any[] = [...attachmentBlocks];
   if (prompt) {
-    currentParts.push({ text: prompt });
+    currentContent.push({ type: 'text', text: prompt });
   }
 
-  let contents: any;
+  let input: any;
   if (Array.isArray(body.history) && body.history.length > 0) {
-    const formattedHistory = body.history
-      .slice(-20)
+    const historyTurns: any[] = body.history
+      .slice(-12)
       .filter((msg) => msg && typeof msg.text === 'string' && msg.text.trim())
       .map((msg) => ({
-        role: msg.role === 'user' ? 'user' : 'model',
-        parts: [{ text: msg.text.slice(0, 12000) }],
+        type: msg.role === 'user' ? 'user_input' : 'model_output',
+        content: [{ type: 'text', text: msg.text.slice(0, 6000) }],
       }));
-    formattedHistory.push({ role: 'user', parts: currentParts });
-    contents = formattedHistory;
-  } else if (validatedAttachmentParts.length > 0) {
-    contents = { parts: currentParts };
+    historyTurns.push({ type: 'user_input', content: currentContent });
+    input = historyTurns;
+  } else if (attachmentBlocks.length > 0) {
+    input = currentContent;
   } else {
-    contents = prompt;
+    input = prompt;
+  }
+
+  const isJson = body.responseMimeType === 'application/json';
+  // Use "minimal" for instant chat/voice/simple responses, and "low" for verified reasoning in Detailed, JSON, and Visual & Document AI
+  const needsVerifiedReasoning =
+    body.speedMode === 'balanced' ||
+    body.depth === 'Detailed' ||
+    isJson ||
+    attachmentBlocks.length > 0;
+  const thinkingLevel: 'minimal' | 'low' = needsVerifiedReasoning ? 'low' : 'minimal';
+
+  return { sysPrompt, input, thinkingLevel, isJson };
+}
+
+export async function processGeminiRequest(body: GeminiRequestBody): Promise<{
+  status: number;
+  payload: { text?: string; error?: string };
+}> {
+  const prepared = buildValidatedInputs(body);
+  if (prepared.error) {
+    return { status: prepared.error.status, payload: { error: prepared.error.message } };
   }
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
+    const ai = getAiClient();
+    const requestPayload: Record<string, any> = {
+      model: 'gemini-3.5-flash-lite',
+      input: prepared.input,
+      system_instruction: prepared.sysPrompt,
+      generation_config: {
+        thinking_level: prepared.thinkingLevel,
       },
-    });
-
-    const config: Record<string, any> = {
-      systemInstruction: sysPrompt,
+      store: false,
     };
 
-    if (body.responseMimeType === 'application/json') {
-      config.responseMimeType = 'application/json';
+    if (prepared.isJson) {
+      requestPayload.response_format = {
+        type: 'text',
+        mime_type: 'application/json',
+      };
     }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config,
-    });
-
+    const interaction = await ai.interactions.create(requestPayload as any);
     return {
       status: 200,
-      payload: { text: response.text || 'No response generated.' },
+      payload: { text: interaction.output_text || 'No response generated.' },
     };
   } catch (error: any) {
     console.error('Gemini API Error:', error?.message || error);
@@ -227,5 +268,60 @@ export async function processGeminiRequest(body: GeminiRequestBody): Promise<{
           'AI generation failed. Please verify your GEMINI_API_KEY in Settings > Secrets.',
       },
     };
+  }
+}
+
+export async function streamGeminiResponse(
+  body: GeminiRequestBody,
+  res: any
+): Promise<void> {
+  const prepared = buildValidatedInputs(body);
+  if (prepared.error) {
+    res.status(prepared.error.status).json({ error: prepared.error.message });
+    return;
+  }
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  try {
+    const ai = getAiClient();
+    const requestPayload: Record<string, any> = {
+      model: 'gemini-3.5-flash-lite',
+      input: prepared.input,
+      system_instruction: prepared.sysPrompt,
+      generation_config: {
+        thinking_level: prepared.thinkingLevel,
+      },
+      stream: true,
+      store: false,
+    };
+
+    if (prepared.isJson) {
+      requestPayload.response_format = {
+        type: 'text',
+        mime_type: 'application/json',
+      };
+    }
+
+    const stream: any = await ai.interactions.create(requestPayload as any);
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
+        res.write(`data: ${JSON.stringify({ delta: event.delta.text })}\n\n`);
+      }
+    }
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+  } catch (error: any) {
+    console.error('Gemini Stream Error:', error?.message || error);
+    res.write(
+      `data: ${JSON.stringify({
+        error: error?.message || 'AI streaming failed. Please verify GEMINI_API_KEY.',
+      })}\n\n`
+    );
+    res.end();
   }
 }

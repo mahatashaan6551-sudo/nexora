@@ -128,6 +128,8 @@ export function AITutor({
           language,
           depth,
           subject,
+          stream: true,
+          speedMode: depth === 'Simple' ? 'fast' : 'balanced',
           personalization: learningPrefs.enabled
             ? {
                 learningStyle: learningPrefs.learningStyle,
@@ -139,19 +141,95 @@ export function AITutor({
         }),
       });
 
-      const data = await res.json();
+      const contentType = res.headers.get('content-type') || '';
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate AI response.');
+        const errData = contentType.includes('application/json')
+          ? await res.json().catch(() => ({}))
+          : { error: await res.text().catch(() => '') };
+        throw new Error(errData.error || 'Failed to generate AI response.');
       }
 
-      const assistantMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        text: data.text,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
+      const assistantId = (Date.now() + 1).toString();
+      const assistantTimestamp = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 
-      setMessages([...updatedMessages, assistantMsg]);
+      if (contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let accumulated = '';
+        let messageInserted = false;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            try {
+              const evt = JSON.parse(jsonStr);
+              if (evt.error) {
+                throw new Error(evt.error);
+              }
+              if (evt.delta) {
+                accumulated += evt.delta;
+                if (!messageInserted) {
+                  messageInserted = true;
+                  setMessages([
+                    ...updatedMessages,
+                    {
+                      id: assistantId,
+                      role: 'assistant',
+                      text: accumulated,
+                      timestamp: assistantTimestamp,
+                    },
+                  ]);
+                } else {
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+                  );
+                }
+              }
+            } catch (parseErr: any) {
+              if (parseErr?.message && parseErr.message !== 'Unexpected end of JSON input') {
+                throw parseErr;
+              }
+            }
+          }
+        }
+
+        if (!messageInserted) {
+          setMessages([
+            ...updatedMessages,
+            {
+              id: assistantId,
+              role: 'assistant',
+              text: accumulated || 'No response generated.',
+              timestamp: assistantTimestamp,
+            },
+          ]);
+        }
+      } else {
+        const data = await res.json();
+        setMessages([
+          ...updatedMessages,
+          {
+            id: assistantId,
+            role: 'assistant',
+            text: data.text || 'No response generated.',
+            timestamp: assistantTimestamp,
+          },
+        ]);
+      }
+
       recordActivity({
         type: 'ai_tutor_session',
         title: `AI Tutor (${subject}): ${query.slice(0, 48)}${query.length > 48 ? '...' : ''}`,

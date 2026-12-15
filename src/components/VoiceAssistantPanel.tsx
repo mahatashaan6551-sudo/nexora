@@ -223,6 +223,7 @@ export function VoiceAssistantPanel({
           language,
           subject,
           depth: learningPrefs.learningStyle === 'detailed' ? 'Detailed' : 'Simple',
+          speedMode: 'fast',
           personalization: learningPrefs.enabled
             ? {
                 learningStyle: learningPrefs.learningStyle,
