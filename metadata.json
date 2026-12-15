@@ -1,0 +1,6 @@
+{
+  "name": "NEXORA - AI Educational & Knowledge Platform",
+  "description": "Your Universe of Knowledge. Futuristic educational platform with AI tutor, study hub, innovation lab, and life assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
