@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActivityPayload, NavigationIntent } from '../types';
 import { getTodayDateStr } from '../lib/progressTracker';
 import { UNIVERSE_TOPICS, UniverseTopicItem } from '../lib/searchCatalog';
+import { getApiUrl } from '../lib/api';
 import { Globe, Search, ArrowRight, BookOpen, Clock, X, Sparkles, Bookmark, BookmarkCheck, History, Atom, Compass, Cpu, Landmark, Mountain, CheckCircle2, Loader2, Bot, Send } from 'lucide-react';
 
 interface KnowledgeUniverseProps {
@@ -99,7 +100,7 @@ export function KnowledgeUniverse({ recordActivity, navigationIntent, onConsumeI
     setAiLoading(true);
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActivityPayload, NavigationIntent, Quiz, QuizQuestion } from '../types';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { AI_QUIZ_SUBJECTS } from '../lib/searchCatalog';
+import { getApiUrl } from '../lib/api';
 import { Brain, Sparkles, Loader2, Award, CheckCircle, XCircle, RotateCcw, ArrowRight, Play, CheckSquare, History } from 'lucide-react';
 
 interface AIQuizGeneratorProps {
@@ -81,7 +82,7 @@ You must return ONLY a valid JSON array of objects with this exact structure:
 Ensure correctAnswer is the 0-indexed integer of the correct option (0, 1, 2, or 3). Do not include markdown code blocks or extra text, return raw JSON array.`;
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

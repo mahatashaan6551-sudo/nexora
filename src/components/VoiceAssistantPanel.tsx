@@ -3,6 +3,7 @@ import {
   ActivityPayload,
   LearningPersonalization,
 } from '../types';
+import { getApiUrl } from '../lib/api';
 import {
   AlertCircle,
   Loader2,
@@ -213,7 +214,7 @@ export function VoiceAssistantPanel({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

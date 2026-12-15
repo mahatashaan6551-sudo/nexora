@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ActivityPayload, NavigationIntent } from '../types';
 import { getTodayDateStr } from '../lib/progressTracker';
+import { getApiUrl } from '../lib/api';
 import { Zap, Sparkles, Send, Loader2, Play, Pause, RotateCcw, CheckCircle2, Calendar, Target, CheckSquare, BookOpen, Plus, Trash2, Edit3, Pin, Flame, Award } from 'lucide-react';
 
 interface LifeAssistantProps {
@@ -229,7 +230,7 @@ export function LifeAssistant({ recordActivity, navigationIntent, onConsumeInten
     setAiOutput('');
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

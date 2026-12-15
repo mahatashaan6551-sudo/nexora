@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ActivityPayload, NavigationIntent } from '../types';
 import { CODE_ACADEMY_LESSONS } from '../lib/searchCatalog';
+import { getApiUrl } from '../lib/api';
 import { Code, Terminal, Sparkles, Cpu, Bot, Wrench, Trophy, CheckCircle2, Copy, Play, ArrowRight, Loader2, BookOpen } from 'lucide-react';
 
 interface InnovationLabProps {
@@ -72,7 +73,7 @@ print(f"Factorial of 5 is: {result}")`);
     setCodeExplanation(null);
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -105,7 +106,7 @@ print(f"Factorial of 5 is: {result}")`);
     setAiProjectPlan(null);
 
     try {
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -8,6 +8,7 @@ import {
   UserProfile,
 } from '../types';
 import { AI_TUTOR_PROMPTS, AI_TUTOR_SUBJECTS } from '../lib/searchCatalog';
+import { getApiUrl } from '../lib/api';
 import { VoiceAssistantPanel } from '../components/VoiceAssistantPanel';
 import { VisualIntelligencePanel } from '../components/VisualIntelligencePanel';
 import {
@@ -118,7 +119,7 @@ export function AITutor({
         text: m.text,
       }));
 
-      const res = await fetch('/api/gemini', {
+      const res = await fetch(getApiUrl('/api/gemini'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

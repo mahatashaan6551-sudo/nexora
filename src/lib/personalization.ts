@@ -7,6 +7,7 @@ import {
   RecommendedItem,
   UserProfile,
 } from '../types';
+import { getApiUrl } from './api';
 
 export interface QuizHistoryEntry {
   title: string;
@@ -341,7 +342,7 @@ Return a JSON array of 4 objects with keys:
 
 Keep all recommendations safe, accurate, and in ${appPrefs.language}. Do not invent fake user statistics.`;
 
-  const res = await fetch('/api/gemini', {
+  const res = await fetch(getApiUrl('/api/gemini'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
