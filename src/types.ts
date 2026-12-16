@@ -188,6 +188,7 @@ export interface NavigationIntent {
   tutorMode?: 'chat' | 'voice' | 'visual';
   tutorPrompt?: string;
   tutorSubject?: string;
+  autoSendTutor?: boolean;
   studySubTab?: 'notes' | 'planner' | 'quizzes' | 'ai-generator';
   noteId?: string;
   quizId?: string;
@@ -196,6 +197,7 @@ export interface NavigationIntent {
   universeTopicId?: string;
   labSubTab?: 'code' | 'robotics' | 'ai' | 'projects' | 'challenges';
   labLanguage?: 'Python' | 'JavaScript' | 'HTML/CSS';
+  roboticsModuleId?: string;
   projectIdea?: string;
   assistantSubTab?: 'dashboard' | 'planner' | 'habits' | 'goals' | 'writing' | 'notebook';
   missionSubTab?: 'missions' | 'achievements' | 'analytics' | 'history';

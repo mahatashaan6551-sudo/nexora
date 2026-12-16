@@ -332,6 +332,7 @@ export function buildGlobalSearchIndex(progress?: ProgressState): SearchResultIt
       intent: {
         tab: 'lab',
         labSubTab: 'robotics',
+        roboticsModuleId: mod.id,
       },
     });
   });

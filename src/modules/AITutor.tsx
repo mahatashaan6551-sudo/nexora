@@ -87,12 +87,18 @@ export function AITutor({
       if (navigationIntent.tutorSubject) {
         setSubject(navigationIntent.tutorSubject);
       }
-      if (navigationIntent.tutorPrompt) {
+      const promptToUse = navigationIntent.tutorPrompt;
+      const shouldAutoSend = Boolean(navigationIntent.autoSendTutor && promptToUse);
+      if (promptToUse && !shouldAutoSend) {
         setTutorMode('chat');
-        setInput(navigationIntent.tutorPrompt);
+        setInput(promptToUse);
         setTimeout(() => inputRef.current?.focus(), 60);
       }
       onConsumeIntent?.();
+      if (shouldAutoSend && promptToUse) {
+        setTutorMode('chat');
+        void handleSend(promptToUse);
+      }
     }
   }, [navigationIntent, onConsumeIntent]);
 

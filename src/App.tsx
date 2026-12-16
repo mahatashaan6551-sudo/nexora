@@ -630,7 +630,7 @@ export default function App() {
             onLogout={handleLogout}
           />
           <main className="flex-1">
-            <Home setActiveTab={setActiveTab} />
+            <Home setActiveTab={setActiveTab} onNavigate={handleSmartNavigate} />
           </main>
           <Footer
             setActiveTab={setActiveTab}

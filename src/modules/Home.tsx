@@ -1,18 +1,36 @@
 import React, { useState } from 'react';
-import { ActiveTab } from '../types';
+import { ActiveTab, NavigationIntent } from '../types';
 import { Sparkles, Brain, BookOpen, Globe, Code, Zap, Trophy, ArrowRight, Search, Compass, Cpu, Atom } from 'lucide-react';
 
 interface HomeProps {
   setActiveTab: (tab: ActiveTab) => void;
+  onNavigate?: (intent: NavigationIntent) => void;
 }
 
-export function Home({ setActiveTab }: HomeProps) {
+export function Home({ setActiveTab, onNavigate }: HomeProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      setActiveTab('tutor');
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      if (onNavigate) {
+        onNavigate({
+          tab: 'tutor',
+          tutorMode: 'chat',
+          tutorPrompt: trimmed,
+          autoSendTutor: true,
+        });
+      } else {
+        setActiveTab('tutor');
+      }
+      return;
+    }
+
+    if (onNavigate) {
+      onNavigate({ tab: 'universe' });
+    } else {
+      setActiveTab('universe');
     }
   };
 
@@ -67,13 +85,60 @@ export function Home({ setActiveTab }: HomeProps) {
     }
   ];
 
-  const popularTopics = [
-    { title: 'Quantum Physics', category: 'Science', icon: Atom, count: '14 articles' },
-    { title: 'Neural Networks & Deep Learning', category: 'Technology', icon: Cpu, count: '22 lessons' },
-    { title: 'Python Mastery & Algorithms', category: 'Innovation Lab', icon: Code, count: '18 modules' },
-    { title: 'Space Exploration & Black Holes', category: 'Knowledge', icon: Compass, count: '9 guides' },
-    { title: 'World History & Industrial Era', category: 'History', icon: BookOpen, count: '12 topics' },
-    { title: 'Advanced Calculus & Series', category: 'Mathematics', icon: Sparkles, count: '15 quizzes' },
+  const popularTopics: {
+    title: string;
+    category: string;
+    icon: typeof Atom;
+    count: string;
+    intent: NavigationIntent;
+  }[] = [
+    {
+      title: 'Quantum Physics',
+      category: 'Science',
+      icon: Atom,
+      count: '14 articles',
+      intent: { tab: 'universe', universeTopicId: 'sci-1' },
+    },
+    {
+      title: 'Neural Networks & Deep Learning',
+      category: 'Technology',
+      icon: Cpu,
+      count: '22 lessons',
+      intent: { tab: 'lab', labSubTab: 'ai' },
+    },
+    {
+      title: 'Python Mastery & Algorithms',
+      category: 'Innovation Lab',
+      icon: Code,
+      count: '18 modules',
+      intent: { tab: 'lab', labSubTab: 'code', labLanguage: 'Python' },
+    },
+    {
+      title: 'Space Exploration & Black Holes',
+      category: 'Knowledge',
+      icon: Compass,
+      count: '9 guides',
+      intent: { tab: 'universe', universeTopicId: 'space-1' },
+    },
+    {
+      title: 'World History & Industrial Era',
+      category: 'History',
+      icon: BookOpen,
+      count: '12 topics',
+      intent: { tab: 'universe', universeTopicId: 'hist-1' },
+    },
+    {
+      title: 'Advanced Calculus & Series',
+      category: 'Mathematics',
+      icon: Sparkles,
+      count: '15 quizzes',
+      intent: {
+        tab: 'tutor',
+        tutorMode: 'chat',
+        tutorSubject: 'Mathematics',
+        tutorPrompt: 'Explain Advanced Calculus & Series step-by-step with an example.',
+      },
+    },
   ];
 
   return (
@@ -208,7 +273,7 @@ export function Home({ setActiveTab }: HomeProps) {
             return (
               <div
                 key={idx}
-                onClick={() => setActiveTab('universe')}
+                onClick={() => (onNavigate ? onNavigate(topic.intent) : setActiveTab(topic.intent.tab))}
                 className="bg-slate-900/40 border border-white/10 rounded-xl p-6 hover:border-violet-500/30 transition cursor-pointer flex items-center gap-4 group"
               >
                 <div className="w-12 h-12 rounded-xl bg-violet-600/10 border border-violet-500/20 flex items-center justify-center text-violet-400 shrink-0 group-hover:scale-105 transition-transform">
